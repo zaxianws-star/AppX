@@ -53,14 +53,18 @@ public class ProtectionPipelineWorker {
     }
 
     public void run(Context context, ApkInfo apkInfo, ProtectionConfig cfg, Listener listener) {
+        int currentStage = 0;
+        int currentPercent = 0;
         try {
             File inputApk = new File(apkInfo.filePath);
             if (!inputApk.exists()) {
+                listener.onStageUpdate(0, ProcessStage.Status.FAILED, "File APK sumber tidak ditemukan", 0);
                 listener.onError("File APK sumber tidak ditemukan.");
                 return;
             }
 
             // Stage 1: APK Analysis
+            currentStage = 0; currentPercent = 10;
             if (checkCancel(listener)) return;
             listener.onStageUpdate(0, ProcessStage.Status.RUNNING, "Memeriksa struktur ZIP APK...", 10);
             listener.onLog("[1/9] Membaca " + apkInfo.fileName + " (" + apkInfo.apkSizeBytes + " bytes)");
@@ -69,6 +73,7 @@ public class ProtectionPipelineWorker {
             listener.onStageUpdate(0, ProcessStage.Status.DONE, "Struktur APK valid", 12);
 
             // Stage 2: Manifest Analysis
+            currentStage = 1; currentPercent = 22;
             if (checkCancel(listener)) return;
             listener.onStageUpdate(1, ProcessStage.Status.RUNNING, "Menganalisis AndroidManifest.xml...", 22);
             ResourceProtectionEngine resEngine = new ResourceProtectionEngine();
@@ -80,6 +85,7 @@ public class ProtectionPipelineWorker {
             listener.onStageUpdate(1, ProcessStage.Status.DONE, resResult.summary, 25);
 
             // Stage 3: DEX Analysis
+            currentStage = 2; currentPercent = 35;
             if (checkCancel(listener)) return;
             listener.onStageUpdate(2, ProcessStage.Status.RUNNING, "Memeriksa header classes*.dex...", 35);
             DexProtectionEngine dexEngine = new DexProtectionEngine();
@@ -88,6 +94,7 @@ public class ProtectionPipelineWorker {
             listener.onStageUpdate(2, ProcessStage.Status.DONE, dexResult.summary, 38);
 
             // Stage 4: Native Library Analysis
+            currentStage = 3; currentPercent = 48;
             if (checkCancel(listener)) return;
             listener.onStageUpdate(3, ProcessStage.Status.RUNNING, "Menganalisis ELF .so & ABI...", 48);
             NativeProtectionEngine nativeEngine = new NativeProtectionEngine();
@@ -96,6 +103,7 @@ public class ProtectionPipelineWorker {
             listener.onStageUpdate(3, ProcessStage.Status.DONE, nativeResult.summary, 52);
 
             // Stage 5: Protection Processing
+            currentStage = 4; currentPercent = 64;
             if (checkCancel(listener)) return;
             listener.onStageUpdate(4, ProcessStage.Status.RUNNING, "Menyusun manifest integritas & proteksi...", 64);
             IntegrityEngine integrityEngine = new IntegrityEngine();
@@ -104,7 +112,8 @@ public class ProtectionPipelineWorker {
                     + freshInfo.nativeLibs.size() + " SO)");
             listener.onStageUpdate(4, ProcessStage.Status.DONE, "Proteksi diterapkan", 66);
 
-            // Stage 6 & 7: Integrity Verification & APK Alignment / Repackaging
+            // Stage 6: Integrity Verification
+            currentStage = 5; currentPercent = 74;
             if (checkCancel(listener)) return;
             listener.onStageUpdate(5, ProcessStage.Status.RUNNING, "Memverifikasi digest entri APK...", 74);
             File outDir = new File(context.getFilesDir(), "protected_apks");
@@ -117,6 +126,8 @@ public class ProtectionPipelineWorker {
             File signedOut = new File(outDir, baseName + "-protected.apk");
             listener.onStageUpdate(5, ProcessStage.Status.DONE, "Digest SHA-256 terverifikasi", 78);
 
+            // Stage 7: APK Alignment
+            currentStage = 6; currentPercent = 84;
             if (checkCancel(listener)) return;
             listener.onStageUpdate(6, ProcessStage.Status.RUNNING, "Repackaging & alignment entri APK...", 84);
             integrityEngine.repackageAndEmbedManifest(inputApk, unsignedTemp, manifestJson);
@@ -124,6 +135,7 @@ public class ProtectionPipelineWorker {
             listener.onStageUpdate(6, ProcessStage.Status.DONE, "Alignment selesai", 86);
 
             // Stage 8: APK Signing
+            currentStage = 7; currentPercent = 92;
             if (checkCancel(listener)) return;
             listener.onStageUpdate(7, ProcessStage.Status.RUNNING, "Menandatangani APK (v1+v2+v3)...", 92);
             KeystoreHelper.SigningIdentity identity;
@@ -144,6 +156,7 @@ public class ProtectionPipelineWorker {
             listener.onStageUpdate(7, ProcessStage.Status.DONE, signResult.schemeSummary, 95);
 
             // Stage 9: Final Validation
+            currentStage = 8; currentPercent = 98;
             if (checkCancel(listener)) return;
             listener.onStageUpdate(8, ProcessStage.Status.RUNNING, "Validasi akhir APK terproteksi...", 98);
             ApkInfo outInfo = analyzer.analyze(context, signedOut, signedOut.getName());
@@ -165,7 +178,9 @@ public class ProtectionPipelineWorker {
 
             listener.onCompleted(record);
         } catch (Exception e) {
-            listener.onError("Pipeline gagal: " + e.getMessage());
+            String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            listener.onStageUpdate(currentStage, ProcessStage.Status.FAILED, msg, currentPercent);
+            listener.onError("Pipeline gagal: " + msg);
         }
     }
 

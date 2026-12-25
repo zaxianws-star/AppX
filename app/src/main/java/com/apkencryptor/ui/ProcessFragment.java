@@ -80,6 +80,7 @@ public class ProcessFragment extends Fragment {
         tvPercent.setText("0%");
         tvStatus.setText("Memproses APK...");
         btnStart.setEnabled(false);
+        btnStart.setText("MEMPROSES...");
         btnCancel.setEnabled(true);
 
         activeWorker = new ProtectionPipelineWorker();
@@ -114,6 +115,7 @@ public class ProcessFragment extends Fragment {
                                 requireActivity().runOnUiThread(() -> {
                                     tvStatus.setText("Proteksi Selesai");
                                     btnStart.setEnabled(true);
+                                    btnStart.setText("MULAI PROTEKSI");
                                     btnCancel.setEnabled(false);
                                     if (getActivity() instanceof MainActivity) {
                                         ((MainActivity) getActivity()).openOutputScreen();
@@ -127,6 +129,7 @@ public class ProcessFragment extends Fragment {
                                 requireActivity().runOnUiThread(() -> {
                                     tvStatus.setText("Dibatalkan");
                                     btnStart.setEnabled(true);
+                                    btnStart.setText("MULAI PROTEKSI");
                                     btnCancel.setEnabled(false);
                                 });
                             }
@@ -138,6 +141,7 @@ public class ProcessFragment extends Fragment {
                                     tvStatus.setText("Gagal");
                                     tvLog.append("[ERROR] " + errorMessage + "\n");
                                     btnStart.setEnabled(true);
+                                    btnStart.setText("MULAI PROTEKSI");
                                     btnCancel.setEnabled(false);
                                     Toast.makeText(requireContext(), errorMessage, Toast.LENGTH_LONG).show();
                                 });

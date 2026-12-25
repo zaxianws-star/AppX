@@ -12,28 +12,26 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.math.BigInteger;
+import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.PrivateKey;
+import java.security.Provider;
 import java.security.SecureRandom;
-import java.security.Security;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Date;
 import java.util.Enumeration;
 
 /**
  * Manages local PKCS12 signing keystores for APK signing.
- * Generates a fresh device-local RSA-2048 keystore on demand (never committed to repo)
- * or loads a user-imported keystore.
+ * Uses platform-native RSA KeyFactory so PrivateKey is always compatible with
+ * Android Conscrypt/OpenSSL and Google apksig on Android 7.0-16.
  */
 public class KeystoreHelper {
-    static {
-        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
-            Security.addProvider(new BouncyCastleProvider());
-        }
-    }
+    private static final Provider BC_PROVIDER = new BouncyCastleProvider();
 
     public static class SigningIdentity {
         public final PrivateKey privateKey;
@@ -65,7 +63,11 @@ public class KeystoreHelper {
     public static SigningIdentity loadOrCreateDefault(Context context) throws Exception {
         File ksFile = getDefaultKeystoreFile(context);
         if (ksFile.exists()) {
-            return loadFromFile(ksFile, DEFAULT_PASS, DEFAULT_ALIAS, DEFAULT_PASS, "Local Auto-Generated PKCS12");
+            try {
+                return loadFromFile(ksFile, DEFAULT_PASS, DEFAULT_ALIAS, DEFAULT_PASS, "Local Auto-Generated PKCS12");
+            } catch (Exception ignored) {
+                // Regenerate if corrupted
+            }
         }
         return createAndSavePkcs12(ksFile, DEFAULT_ALIAS, DEFAULT_PASS);
     }
@@ -85,10 +87,10 @@ public class KeystoreHelper {
                 dn, serial, notBefore, notAfter, dn, kp.getPublic()
         );
         ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA")
-                .setProvider(BouncyCastleProvider.PROVIDER_NAME)
+                .setProvider(BC_PROVIDER)
                 .build(kp.getPrivate());
         X509Certificate cert = new JcaX509CertificateConverter()
-                .setProvider(BouncyCastleProvider.PROVIDER_NAME)
+                .setProvider(BC_PROVIDER)
                 .getCertificate(certBuilder.build(signer));
 
         KeyStore ks = KeyStore.getInstance("PKCS12");
@@ -104,7 +106,8 @@ public class KeystoreHelper {
             ks.store(fos, password);
         }
 
-        return new SigningIdentity(kp.getPrivate(), cert, alias, "Local Auto-Generated PKCS12");
+        PrivateKey platformKey = normalizePlatformPrivateKey(kp.getPrivate());
+        return new SigningIdentity(platformKey, cert, alias, "Local Auto-Generated PKCS12");
     }
 
     public static SigningIdentity loadFromFile(File file, char[] storePass, String alias,
@@ -125,6 +128,17 @@ public class KeystoreHelper {
         if (pk == null || cert == null) {
             throw new IllegalStateException("Keystore does not contain valid private key/certificate");
         }
-        return new SigningIdentity(pk, cert, resolvedAlias, label);
+        return new SigningIdentity(normalizePlatformPrivateKey(pk), cert, resolvedAlias, label);
+    }
+
+    private static PrivateKey normalizePlatformPrivateKey(PrivateKey key) {
+        try {
+            byte[] encoded = key.getEncoded();
+            if (encoded == null) return key;
+            String alg = key.getAlgorithm() != null ? key.getAlgorithm() : "RSA";
+            return KeyFactory.getInstance(alg).generatePrivate(new PKCS8EncodedKeySpec(encoded));
+        } catch (Exception e) {
+            return key;
+        }
     }
 }

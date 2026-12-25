@@ -75,10 +75,22 @@
                 android:textSize="12sp" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToggleDex"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Lihat Semua DEX"
+                android:textColor="@color/text_secondary"
+                android:visibility="gone"
+                app:cornerRadius="10dp"
+                app:strokeColor="@color/glass_stroke" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnGoToProcess"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="12dp"
                 android:text="Lanjut ke Encryption Process"
                 android:textColor="@color/bg_obsidian"
                 android:textStyle="bold"
