@@ -48,7 +48,6 @@ public class NativeProtectionEngine {
     }
 
     public boolean validateElfBytes(byte[] elfBytes) {
-        if (elfBytes == null) return false;
-        return ApkAnalyzer.parseNativeLib("lib/arm64-v8a/test.so", "arm64-v8a", "test.so", elfBytes).elfValid;
+        return DevledBridge.verifyElfHeader(elfBytes);
     }
 }

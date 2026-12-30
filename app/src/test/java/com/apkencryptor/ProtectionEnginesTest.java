@@ -201,9 +201,46 @@ public class ProtectionEnginesTest {
         assertTrue(signRes.schemeSummary.contains("v2"));
 
         try (ZipFile zf = new ZipFile(signedApk)) {
-            assertNotNull(zf.getEntry("assets/apk_protection_manifest.json"));
+            ZipEntry manifestEntry = zf.getEntry("assets/apk_protection_manifest.json");
+            assertNotNull(manifestEntry);
             assertNotNull(zf.getEntry("classes.dex"));
             assertNotNull(zf.getEntry("lib/arm64-v8a/libnative.so"));
+            assertTrue(manifest.has("dexSummary"));
+            assertEquals(1, manifest.getJSONObject("dexSummary").getInt("count"));
         }
+
+        // Verify local file header data offsets: resources.arsc % 4 == 0 and .so % 4096 == 0
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(signedApk, "r")) {
+            byte[] all = new byte[(int) raf.length()];
+            raf.readFully(all);
+            assertDataAlignment(all, "resources.arsc", 4);
+            assertDataAlignment(all, "lib/arm64-v8a/libnative.so", 4096);
+        }
+    }
+
+    private static void assertDataAlignment(byte[] zipBytes, String entryName, int align) {
+        byte[] nameBytes = entryName.getBytes(StandardCharsets.UTF_8);
+        for (int i = 0; i <= zipBytes.length - 30 - nameBytes.length; i++) {
+            if (zipBytes[i] == 0x50 && zipBytes[i + 1] == 0x4B
+                    && zipBytes[i + 2] == 0x03 && zipBytes[i + 3] == 0x04) {
+                int nameLen = (zipBytes[i + 26] & 0xFF) | ((zipBytes[i + 27] & 0xFF) << 8);
+                int extraLen = (zipBytes[i + 28] & 0xFF) | ((zipBytes[i + 29] & 0xFF) << 8);
+                if (nameLen == nameBytes.length) {
+                    boolean match = true;
+                    for (int j = 0; j < nameLen; j++) {
+                        if (zipBytes[i + 30 + j] != nameBytes[j]) {
+                            match = false;
+                            break;
+                        }
+                    }
+                    if (match) {
+                        int dataOffset = i + 30 + nameLen + extraLen;
+                        assertEquals("Alignment mismatch for " + entryName, 0, dataOffset % align);
+                        return;
+                    }
+                }
+            }
+        }
+        fail("Entry not found in ZIP: " + entryName);
     }
 }

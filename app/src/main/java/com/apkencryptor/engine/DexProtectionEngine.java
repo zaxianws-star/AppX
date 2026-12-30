@@ -44,7 +44,6 @@ public class DexProtectionEngine {
 
     public boolean validateDexBytes(byte[] dexBytes) {
         if (dexBytes == null) return false;
-        ApkInfo.DexEntryInfo parsed = ApkAnalyzer.parseDexEntry("classes.dex", dexBytes);
-        return parsed.headerValid && !HashUtils.sha256Hex(dexBytes).isEmpty();
+        return DevledBridge.verifyDexHeader(dexBytes) && !HashUtils.sha256Hex(dexBytes).isEmpty();
     }
 }

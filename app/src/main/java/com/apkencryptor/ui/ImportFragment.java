@@ -20,7 +20,6 @@ import com.apkencryptor.engine.ApkAnalyzer;
 import com.apkencryptor.model.ApkInfo;
 import com.apkencryptor.utils.AppState;
 import com.apkencryptor.utils.FormatUtils;
-import com.google.android.material.button.MaterialButton;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -28,9 +27,8 @@ import java.util.concurrent.Executors;
 
 public class ImportFragment extends Fragment {
     private View cardApkInfo;
-    private TextView tvApkDetails;
-    private MaterialButton btnToggleDex;
-    private boolean showAllDex = false;
+    private TextView tvPkgName, tvSigBadge, tvFileVersion, tvMinSdk, tvTargetSdk, tvApkSize, tvCertSha;
+    private TextView tvDexSummary, tvNativeSummary, tvResourceSummary;
 
     private final ActivityResultLauncher<String[]> apkPicker = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(),
@@ -51,8 +49,16 @@ public class ImportFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         cardApkInfo = view.findViewById(R.id.cardApkInfo);
-        tvApkDetails = view.findViewById(R.id.tvApkDetails);
-        btnToggleDex = view.findViewById(R.id.btnToggleDex);
+        tvPkgName = view.findViewById(R.id.tvPkgName);
+        tvSigBadge = view.findViewById(R.id.tvSigBadge);
+        tvFileVersion = view.findViewById(R.id.tvFileVersion);
+        tvMinSdk = view.findViewById(R.id.tvMinSdk);
+        tvTargetSdk = view.findViewById(R.id.tvTargetSdk);
+        tvApkSize = view.findViewById(R.id.tvApkSize);
+        tvCertSha = view.findViewById(R.id.tvCertSha);
+        tvDexSummary = view.findViewById(R.id.tvDexSummary);
+        tvNativeSummary = view.findViewById(R.id.tvNativeSummary);
+        tvResourceSummary = view.findViewById(R.id.tvResourceSummary);
 
         view.findViewById(R.id.btnImportApk).setOnClickListener(v ->
                 apkPicker.launch(new String[]{"application/vnd.android.package-archive", "*/*"}));
@@ -60,13 +66,6 @@ public class ImportFragment extends Fragment {
         view.findViewById(R.id.btnGoToProcess).setOnClickListener(v -> {
             if (getActivity() instanceof MainActivity) {
                 ((MainActivity) getActivity()).navigateToTab(R.id.nav_process);
-            }
-        });
-
-        btnToggleDex.setOnClickListener(v -> {
-            showAllDex = !showAllDex;
-            if (AppState.get().importedApk != null) {
-                renderApkInfo(AppState.get().importedApk);
             }
         });
 
@@ -98,7 +97,6 @@ public class ImportFragment extends Fragment {
 
                 ApkInfo info = new ApkAnalyzer().analyze(requireContext(), copy, displayName);
                 AppState.get().importedApk = info;
-                showAllDex = false;
 
                 if (isAdded()) {
                     requireActivity().runOnUiThread(() -> renderApkInfo(info));
@@ -114,52 +112,44 @@ public class ImportFragment extends Fragment {
 
     private void renderApkInfo(ApkInfo info) {
         cardApkInfo.setVisibility(View.VISIBLE);
-        StringBuilder sb = new StringBuilder();
-        sb.append("Nama File     : ").append(info.fileName).append("\n");
-        sb.append("Package Name  : ").append(info.packageName.isEmpty() ? "(tidak terbaca)" : info.packageName).append("\n");
-        sb.append("Version       : ").append(info.versionName.isEmpty() ? "-" : info.versionName)
-                .append(" (code ").append(info.versionCode).append(")\n");
-        sb.append("SDK Target    : Min ").append(info.minSdk).append(" • Target ").append(info.targetSdk).append("\n");
-        sb.append("APK Size      : ").append(FormatUtils.formatBytes(info.apkSizeBytes)).append("\n");
-        sb.append("Signature     : ").append(info.signatureStatus).append("\n");
+        tvPkgName.setText(info.packageName.isEmpty() ? info.fileName : info.packageName);
+        tvSigBadge.setText(info.signatureStatus);
+        tvFileVersion.setText(info.fileName + " • v" + (info.versionName.isEmpty() ? "-" : info.versionName)
+                + " (Code " + info.versionCode + ")");
+        tvMinSdk.setText(String.valueOf(info.minSdk));
+        tvTargetSdk.setText(String.valueOf(info.targetSdk));
+        tvApkSize.setText(FormatUtils.formatBytes(info.apkSizeBytes));
+
         if (!info.certSha256.isEmpty()) {
-            sb.append("Cert SHA-256  : ").append(info.certSha256.substring(0, Math.min(24, info.certSha256.length()))).append("...\n");
+            tvCertSha.setVisibility(View.VISIBLE);
+            tvCertSha.setText("Cert SHA-256: " + info.certSha256.substring(0, Math.min(32, info.certSha256.length())) + "...");
+        } else {
+            tvCertSha.setVisibility(View.GONE);
         }
 
         int validDex = 0;
         for (ApkInfo.DexEntryInfo d : info.dexFiles) {
             if (d.headerValid) validDex++;
         }
-        sb.append("\nDEX Files     : ").append(info.dexFiles.size())
-                .append(" (").append(validDex).append(" valid • ")
-                .append(FormatUtils.formatBytes(info.totalDexSizeBytes)).append(")\n");
+        tvDexSummary.setText("DEX (Unified): " + info.dexFiles.size() + " file ("
+                + validDex + " valid • " + FormatUtils.formatBytes(info.totalDexSizeBytes) + ")");
 
-        int limit = showAllDex ? info.dexFiles.size() : Math.min(4, info.dexFiles.size());
-        for (int i = 0; i < limit; i++) {
-            ApkInfo.DexEntryInfo d = info.dexFiles.get(i);
-            sb.append("  • ").append(d.name).append(" [v").append(d.version).append("] ")
-                    .append(d.headerValid ? "VALID" : "INVALID").append("\n");
-        }
-        if (!showAllDex && info.dexFiles.size() > 4) {
-            sb.append("  ... +").append(info.dexFiles.size() - 4).append(" file DEX lainnya\n");
-        }
-
-        if (info.dexFiles.size() > 4) {
-            btnToggleDex.setVisibility(View.VISIBLE);
-            btnToggleDex.setText(showAllDex ? "Ringkas Daftar DEX" : "Lihat Semua " + info.dexFiles.size() + " DEX");
+        if (info.nativeLibs.isEmpty()) {
+            tvNativeSummary.setText("Native (.so): Tidak ada");
         } else {
-            btnToggleDex.setVisibility(View.GONE);
+            StringBuilder libs = new StringBuilder();
+            libs.append("Native (.so): ").append(info.nativeLibs.size())
+                    .append(" libs (").append(String.join(", ", info.abis)).append(" • ")
+                    .append(FormatUtils.formatBytes(info.totalNativeSizeBytes)).append(")");
+            for (int i = 0; i < Math.min(4, info.nativeLibs.size()); i++) {
+                ApkInfo.NativeLibInfo l = info.nativeLibs.get(i);
+                libs.append("\n  • ").append(l.name).append(l.elfValid ? " [ELF OK]" : " [BAD ELF]");
+            }
+            tvNativeSummary.setText(libs.toString());
         }
 
-        sb.append("\nNative (.so)  : ").append(info.nativeLibs.size())
-                .append(" libs (").append(FormatUtils.formatBytes(info.totalNativeSizeBytes)).append(")\n");
-        sb.append("ABI           : ").append(info.abis.isEmpty() ? "None" : String.join(", ", info.abis)).append("\n");
-        for (ApkInfo.NativeLibInfo l : info.nativeLibs) {
-            sb.append("  • ").append(l.abi).append("/").append(l.name)
-                    .append(l.elfValid ? " [ELF OK]" : " [BAD ELF]")
-                    .append(l.hasDebugSymbols ? " [DEBUG]" : "").append("\n");
-        }
-        tvApkDetails.setText(sb.toString().trim());
+        tvResourceSummary.setText("Resources: " + info.resourceFileCount + " files"
+                + (info.hasResourcesArsc ? " + resources.arsc" : ""));
     }
 
     private String queryDisplayName(Uri uri) {
